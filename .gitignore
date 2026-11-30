@@ -1,0 +1,7 @@
+uploads/*
+!uploads/.gitkeep
+app/config.php
+.env
+database/generate_hash.php
+database/seed.sql
+sikawarga.sql
