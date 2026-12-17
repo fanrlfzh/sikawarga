@@ -10,25 +10,6 @@ initSession();
 requireRole(['bendahara', 'ketua_rt']);
 $pdo = getDbConnection();
 
-/* Endpoint log real-time (dipanggil oleh skrip polling di bawah) */
-if (isset($_GET['feed'])) {
-    session_write_close();
-    $rows = $pdo->query("SELECT aktivitas, waktu FROM log_aktivitas ORDER BY waktu DESC, id DESC LIMIT 8")->fetchAll();
-    $out = [];
-    foreach ($rows as $i => $l) {
-        $out[] = [
-            'aktivitas' => $l['aktivitas'],
-            'waktu'     => admTgl($l['waktu']),
-            'baru'      => ($i === 0 && strtotime($l['waktu']) > time() - 86400),
-        ];
-    }
-    while (ob_get_level()) ob_end_clean();
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo json_encode($out, JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
 $bln = (int)date('n');
 $thn = (int)date('Y');
 
@@ -207,7 +188,8 @@ adminHead('Dashboard', 'dashboard');
       </div>
       <div class="card">
         <h3>Log aktivitas real-time</h3>
-        <div class="loglist" id="loglist">
+        <div class="sub">Diperbarui otomatis setiap 10 detik</div>
+        <div class="loglist" id="logList">
           <?php if (!$logs): ?><div>Belum ada aktivitas.</div><?php endif; ?>
           <?php foreach ($logs as $i => $l): ?>
             <div>
@@ -219,37 +201,33 @@ adminHead('Dashboard', 'dashboard');
         </div>
       </div>
     </section>
-
 <script>
 (function () {
-  var box = document.getElementById('loglist');
+  var box = document.getElementById('logList');
   if (!box) return;
   function render(items) {
     box.textContent = '';
     if (!items.length) {
-      var d = document.createElement('div');
-      d.textContent = 'Belum ada aktivitas.';
-      box.appendChild(d);
-      return;
+      var k = document.createElement('div'); k.textContent = 'Belum ada aktivitas.'; box.appendChild(k); return;
     }
     items.forEach(function (it) {
       var row = document.createElement('div');
       row.appendChild(document.createTextNode(it.aktivitas + ' '));
       var s = document.createElement('span');
-      if (it.baru) { s.className = 'pill y'; s.textContent = 'Baru'; }
-      else { s.textContent = it.waktu; }
+      if (it.baru) { s.className = 'pill y'; s.textContent = 'Baru'; } else { s.textContent = it.waktu; }
       row.appendChild(s);
       box.appendChild(row);
     });
   }
-  function poll() {
+  function muat() {
     if (document.hidden) return;
-    fetch('index.php?feed=1', { credentials: 'same-origin', cache: 'no-store' })
+    fetch('log_feed.php', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d) render(d); })
       .catch(function () {});
   }
-  setInterval(poll, 5000);
+  setInterval(muat, 10000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) muat(); });
 })();
 </script>
 <?php adminFoot(); ?>

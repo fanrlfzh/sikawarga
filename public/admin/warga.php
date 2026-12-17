@@ -106,15 +106,15 @@ adminHead('Data Warga', 'warga');
         <a class="btn" href="<?= $self ?>?aksi=tambah">+ Tambah Warga</a>
       </div>
       <div class="scroll">
-        <table class="tbl">
+        <table class="tbl stack">
           <thead><tr><th>Nama</th><th>Alamat / No. rumah</th><th>Kontak</th><th>Aksi</th></tr></thead>
           <tbody>
           <?php if (!$daftar): ?><tr><td colspan="4">Belum ada data warga.</td></tr><?php endif; ?>
           <?php foreach ($daftar as $w): ?>
             <tr>
-              <td><?= e($w['nama']) ?></td>
-              <td><?= e($w['alamat_rumah']) ?></td>
-              <td><?= e($w['no_kontak']) ?></td>
+              <td data-label="Nama"><?= e($w['nama']) ?></td>
+              <td data-label="Alamat / No. rumah"><?= e($w['alamat_rumah']) ?></td>
+              <td data-label="Kontak"><?= e($w['no_kontak']) ?></td>
               <td class="act">
                 <a class="btn sm" href="<?= $self ?>?aksi=edit&amp;id=<?= (int)$w['id'] ?>">Edit</a>
                 <form method="post" data-hapus data-nama="<?= e($w['nama']) ?>" data-alamat="<?= e($w['alamat_rumah']) ?>">

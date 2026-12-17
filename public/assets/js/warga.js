@@ -3,37 +3,66 @@
   if (!f) return;
   var $ = function (id) { return document.getElementById(id); };
   var data = JSON.parse($('rek-data').textContent || '[]');
-  var idRek = $('id_rekening'), pick = $('rekPilih'), seg = f.querySelectorAll('#seg button');
+  var idRek = $('id_rekening'), chips = $('rekChips'), seg = f.querySelectorAll('#seg button');
   var err = $('err'), up = $('up'), bukti = $('bukti');
   var awal = parseInt(f.getAttribute('data-rek'), 10) || 0;
+
+  /* logo bank; jika berkas tidak ada/gagal dimuat, pakai lencana inisial berwarna */
+  function inisial(el, r) {
+    var t = r ? (r.jenis === 'DANA' ? 'DANA' : String(r.bank || 'BANK').replace(/^bank\s+/i, '')) : '?';
+    el.textContent = t.toUpperCase();
+    el.style.background = (r && r.warna) || '#5468F5';
+    el.classList.add('ini');
+  }
+  function logo(r) {
+    var el = document.createElement('span');
+    el.className = 'lg';
+    if (r && r.logo) {
+      var im = document.createElement('img');
+      im.src = r.logo; im.alt = '';
+      im.onerror = function () { el.textContent = ''; inisial(el, r); };
+      el.appendChild(im);
+    } else { inisial(el, r); }
+    return el;
+  }
 
   function tampil(r) {
     idRek.value = r ? r.id : '';
     $('accNo').textContent = r ? r.no : '-';
     $('accAn').textContent = r ? 'a.n. ' + r.an : '';
     $('accLabel').textContent = 'Rekening tujuan Bendahara' + (r && r.jenis === 'BANK' && r.bank ? ' \u00b7 ' + r.bank : '');
+    var box = $('accLogo'); box.innerHTML = '';
+    if (r) box.appendChild(logo(r));
   }
+
   function setJenis(j, pilihId) {
     var list = data.filter(function (r) { return r.jenis === j; });
-    seg.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-j') === j); });
-    pick.innerHTML = '';
-    list.forEach(function (r) {
-      var o = document.createElement('option');
-      o.value = r.id; o.textContent = r.bank || 'DANA'; pick.appendChild(o);
-    });
-    pick.hidden = list.length < 2;
     var cur = list.filter(function (r) { return r.id === pilihId; })[0] || list[0] || null;
-    if (cur) pick.value = cur.id;
+    seg.forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-j') === j); });
+
+    chips.innerHTML = '';
+    if (list.length > 1) {
+      list.forEach(function (r) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (cur && r.id === cur.id ? ' on' : '');
+        b.appendChild(logo(r));
+        var t = document.createElement('span'); t.textContent = r.bank || 'DANA'; b.appendChild(t);
+        b.addEventListener('click', function () { setJenis(j, r.id); hide(); });
+        chips.appendChild(b);
+      });
+      chips.hidden = false;
+    } else { chips.hidden = true; }
     tampil(cur);
   }
 
   seg.forEach(function (b) {
     var j = b.getAttribute('data-j');
-    b.disabled = !data.some(function (r) { return r.jenis === j; });
+    var list = data.filter(function (r) { return r.jenis === j; });
+    b.disabled = !list.length;
+    var bl = b.querySelector('.bl');
+    if (bl && j === 'DANA' && list.length) bl.appendChild(logo(list[0]));
     b.addEventListener('click', function () { setJenis(j, 0); hide(); });
-  });
-  pick.addEventListener('change', function () {
-    tampil(data.filter(function (r) { return String(r.id) === pick.value; })[0] || null);
   });
 
   var mulai = data.filter(function (r) { return r.id === awal; })[0];
@@ -55,105 +84,16 @@
 
   function show(t) { err.textContent = t; err.classList.add('on'); }
   function hide() { err.classList.remove('on'); }
-  $('bulan').addEventListener('change', hide);
-
-  /* cari & pilih nama warga */
-  var wData = JSON.parse(($('warga-data') || {}).textContent || '[]');
-  var cari = $('cariWarga'), idW = $('id_warga'), hasil = $('hasilWarga');
-  var kosong = $('wargaKosong'), info = $('wargaInfo');
-  var cocok = [], aktif = -1;
-
-  function norm(t) { return String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
-  function cariCocok() {
-    var q = norm(cari.value);
-    return q ? wData.filter(function (w) {
-      return norm(w.nama).indexOf(q) > -1 || norm(w.alamat).indexOf(q) > -1;
-    }) : [];
-  }
-  function tutup() {
-    hasil.hidden = true; aktif = -1;
-    cari.setAttribute('aria-expanded', 'false');
-  }
-  function pilihWarga(w) {
-    idW.value = w.id; cari.value = w.nama;
-    info.textContent = w.alamat; info.hidden = !w.alamat;
-    kosong.classList.remove('on');
-    tutup(); hide();
-  }
-  function tandai() {
-    Array.prototype.forEach.call(hasil.children, function (li, i) {
-      li.classList.toggle('on', i === aktif);
-      if (i === aktif) li.scrollIntoView({ block: 'nearest' });
-    });
-  }
-  function render() {
-    cocok = cariCocok(); aktif = -1;
-    hasil.innerHTML = '';
-    if (!norm(cari.value)) { kosong.classList.remove('on'); tutup(); return; }
-    kosong.classList.toggle('on', cocok.length === 0 && norm(cari.value) !== '');
-    if (!cocok.length) { tutup(); return; }
-    cocok.forEach(function (w) {
-      var li = document.createElement('li');
-      li.setAttribute('role', 'option');
-      var b = document.createElement('b'); b.textContent = w.nama;
-      var sm = document.createElement('small'); sm.textContent = w.alamat;
-      li.appendChild(b); li.appendChild(sm);
-      li.addEventListener('mousedown', function (e) { e.preventDefault(); pilihWarga(w); });
-      hasil.appendChild(li);
-    });
-    hasil.hidden = false;
-    cari.setAttribute('aria-expanded', 'true');
-  }
-
-  cari.addEventListener('input', function () {
-    idW.value = ''; info.hidden = true; hide(); render();
-  });
-  cari.addEventListener('focus', function () { if (!idW.value && norm(cari.value)) render(); });
-  cari.addEventListener('blur', function () {
-    if (!idW.value) {
-      var persis = wData.filter(function (w) { return norm(w.nama) === norm(cari.value); });
-      if (persis.length === 1) { pilihWarga(persis[0]); return; }
-    }
-    tutup();
-  });
-  cari.addEventListener('keydown', function (e) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      if (hasil.hidden && norm(cari.value)) render();
-      if (!cocok.length) return;
-      e.preventDefault();
-      aktif = e.key === 'ArrowDown' ? (aktif + 1) % cocok.length : (aktif - 1 + cocok.length) % cocok.length;
-      tandai();
-    } else if (e.key === 'Enter') {
-      if (!hasil.hidden && cocok.length && (aktif > -1 || cocok.length === 1)) {
-        e.preventDefault();
-        pilihWarga(cocok[aktif > -1 ? aktif : 0]);
-      } else if (!idW.value) {
-        e.preventDefault();
-      }
-    } else if (e.key === 'Escape') {
-      tutup();
-    }
-  });
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest || !e.target.closest('.cari')) tutup();
-  });
-
-  /* nilai awal (setelah galat dari server) */
-  if (idW.value) {
-    var awalW = wData.filter(function (w) { return String(w.id) === idW.value; })[0];
-    if (awalW) { cari.value = awalW.nama; info.textContent = awalW.alamat; info.hidden = !awalW.alamat; }
-  }
+  ['warga', 'bulan'].forEach(function (id) { $(id).addEventListener('change', hide); });
 
   f.addEventListener('submit', function (e) {
-    var ketik = cari.value.trim();
-    var m = !idW.value ? (!ketik ? 'Pilih nama warga.'
-                          : cariCocok().length === 0 ? 'Nama tidak ditemukan, hubungi Bendahara.'
-                          : 'Pilih nama Anda dari hasil pencarian.')
+    var m = !$('warga').value ? 'Pilih nama warga.'
           : !$('bulan').value ? 'Pilih bulan iuran.'
           : !$('nominal').value.replace(/\D/g, '') ? 'Isi nominal iuran.'
+          : parseInt($('nominal').value.replace(/\D/g, ''), 10) > 10000000 ? 'Nominal terlalu besar. Maksimal Rp 10.000.000 per pembayaran.'
           : !idRek.value ? 'Pilih metode pembayaran.'
           : !bukti.files.length ? 'Lengkapi bukti pembayaran sebelum mengirim.' : '';
-    if (m) { e.preventDefault(); show(m); if (!idW.value) cari.focus(); return; }
+    if (m) { e.preventDefault(); show(m); return; }
     $('send').disabled = true;
   });
 })();

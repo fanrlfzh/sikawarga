@@ -1,7 +1,13 @@
-uploads/*
-!uploads/.gitkeep
+# Konfigurasi dan data sensitif
 app/config.php
 .env
 database/generate_hash.php
 database/seed.sql
 sikawarga.sql
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess
+
+# Lingkungan lokal
+.venv/
+*.log

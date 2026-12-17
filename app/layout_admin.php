@@ -69,10 +69,62 @@ function adminHead(string $judul, string $aktif): void {
 .lo-box p{margin:0 0 18px;font-size:13px;color:var(--mute);line-height:1.5}
 .lo-act{display:flex;gap:10px;justify-content:flex-end}
 @media print{.side,.tools2,.notif,.lo-back{display:none!important}.adm{display:block}.main{padding:0}.card{border:0}}
-  </style>
+  /* MOBILE: menu geser, topbar menempel, tabel jadi kartu */
+.menu-btn,.side-back{display:none}
+@media(max-width:860px){
+  html{-webkit-text-size-adjust:100%}
+  .adm{display:block}
+  .side{position:fixed;top:0;left:0;bottom:0;width:260px;max-width:82vw;height:100%;z-index:90;padding:26px 10px 22px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;transform:translateX(-100%);transition:transform .22s ease;overflow-y:auto}
+  .side .brand{padding:0 12px 22px}
+  .side nav{flex-direction:column;overflow:visible;flex:1 1 auto;order:0;margin-top:0;padding-bottom:0}
+  .side nav a,.logout{min-height:44px;display:flex;align-items:center;white-space:normal}
+  .logout{margin-left:0}
+  .side-back{display:block;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,30,30,.45);z-index:80;opacity:0;pointer-events:none;transition:opacity .22s}
+  body.menu-open{overflow:hidden}
+  body.menu-open .side{transform:none}
+  body.menu-open .side-back{opacity:1;pointer-events:auto}
+  .main{padding:0 14px 40px}
+  .topbar{position:sticky;top:0;z-index:50;background:var(--bg);margin:0 -14px 16px;padding:12px 14px;justify-content:flex-start;gap:12px;border-bottom:1px solid var(--line)}
+  .menu-btn{display:inline-flex;flex-direction:column;justify-content:center;gap:4px;width:42px;height:42px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;padding:0 11px;flex:none}
+  .menu-btn span{display:block;height:2px;border-radius:2px;background:var(--teal)}
+  .topbar h1{font-size:18px;min-width:0;flex:1}
+  .role{flex:none;font-size:10.5px;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card{padding:16px}
+  .stats{grid-template-columns:1fr 1fr;gap:12px}.stat strong{font-size:20px}
+  .two{grid-template-columns:1fr}
+  .tools{flex-direction:column;align-items:stretch}
+  .tools form,.tools .in{max-width:none;width:100%}
+  .tools .btn{width:100%}
+  .tools2{flex-direction:column;align-items:stretch}
+  .tools2 form,.tools2 .in{width:100%}
+  .tools2 .r{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tools2 .r .btn{width:100%}
+  .filter{flex-direction:column;align-items:stretch}.filter .in{width:100%}
+  .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+  .btn.sm{min-height:40px}
+  .loglist div{flex-wrap:wrap}
+  .legend{flex-wrap:wrap;gap:8px}
+  .form-card{max-width:none}
+  .detail{grid-template-columns:100px 1fr}
+  .actions form,.actions .btn{flex:1 1 100%}.actions form .btn{width:100%}
+  .notif{margin-top:28px}
+  .tbl.stack,.tbl.stack tbody{display:block}
+  .tbl.stack thead{display:none}
+  .tbl.stack tr{display:block;border-top:1px solid var(--line);padding:10px 0}
+  .tbl.stack tr:first-child{border-top:0}
+  .tbl.stack td{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border:0;text-align:right!important;word-break:break-word}
+  .tbl.stack td::before{content:attr(data-label);color:var(--mute);font-size:12px;text-align:left;flex:none}
+  .tbl.stack td[colspan]{display:block;text-align:left!important}
+  .tbl.stack td[colspan]::before{display:none}
+  .tbl.stack td.act{justify-content:stretch;padding-top:12px}
+  .tbl.stack td.act::before{display:none}
+  .tbl.stack td.act form{flex:1;margin:0}.tbl.stack td.act .btn{width:100%}.tbl.stack td.act>.btn{flex:1}
+}
+@media(max-width:480px){.stats{grid-template-columns:1fr}.tools2 .r{grid-template-columns:1fr}.topbar h1{font-size:17px}}
+</style>
 </head>
 <body>
 <div class="adm">
+<div class="side-back" id="sideBack"></div>
   <aside class="side">
     <div class="brand">SIKA<b>WARGA</b></div>
     <nav>
@@ -83,7 +135,7 @@ function adminHead(string $judul, string $aktif): void {
     <a class="logout" id="btnLogout" href="<?= BASE_URL ?>/logout.php">Logout</a>
   </aside>
   <main class="main">
-    <div class="topbar"><h1><?= e($judul) ?></h1><span class="role"><?= e($peran) ?></span></div>
+    <div class="topbar"><button type="button" class="menu-btn" id="menuBtn" aria-label="Buka menu" aria-expanded="false"><span></span><span></span><span></span></button><h1><?= e($judul) ?></h1><span class="role"><?= e($peran) ?></span></div>
 <?php
 }
 
@@ -112,6 +164,18 @@ function adminFoot(): void {
   document.getElementById('loBatal').addEventListener('click', tutup);
   m.addEventListener('click', function (e) { if (e.target === m) tutup(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('on')) tutup(); });
+})();
+</script>
+<script>
+(function () {
+  var b = document.getElementById('menuBtn'), s = document.getElementById('sideBack'), d = document.body;
+  if (!b || !s) return;
+  function toggle(o) { d.classList.toggle('menu-open', o); b.setAttribute('aria-expanded', o ? 'true' : 'false'); }
+  b.addEventListener('click', function () { toggle(!d.classList.contains('menu-open')); });
+  s.addEventListener('click', function () { toggle(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') toggle(false); });
+  document.querySelectorAll('.side nav a').forEach(function (a) { a.addEventListener('click', function () { toggle(false); }); });
+  window.addEventListener('resize', function () { if (window.innerWidth > 860) toggle(false); });
 })();
 </script>
 </body>

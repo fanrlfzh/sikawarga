@@ -28,3 +28,13 @@ define('ALLOWED_EXTENSIONS', ['jpg', 'jpeg', 'png', 'pdf', 'webp']);
 
 // Zona Waktu
 date_default_timezone_set('Asia/Jakarta');
+
+// Keamanan: jangan tampilkan galat ke pengguna (SEC-03); catat ke log server
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
+
+// Sesi: kedaluwarsa tidak aktif 30 menit, batas mutlak 8 jam (detik)
+define('SESSION_IDLE_TIMEOUT', 30 * 60);
+define('SESSION_MAX_LIFETIME', 8 * 60 * 60);

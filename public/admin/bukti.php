@@ -8,11 +8,8 @@ require_once __DIR__ . '/../../app/config.php';
 require_once __DIR__ . '/../../app/db.php';
 require_once __DIR__ . '/../../app/auth.php';
 
-// Wajib login
-if (!isLoggedIn()) {
-    http_response_code(403);
-    die('Akses ditolak. Silakan login terlebih dahulu.');
-}
+// Wajib login sebagai Bendahara atau Ketua RT (pemeriksaan terpusat di app/auth.php)
+requireRoleOrForbid(['bendahara', 'ketua_rt'], 'Akses ditolak. Silakan login terlebih dahulu.');
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {

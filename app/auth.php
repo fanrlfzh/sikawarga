@@ -13,11 +13,41 @@ require_once __DIR__ . '/helpers.php';
  */
 function initSession(): void {
     if (session_status() === PHP_SESSION_NONE) {
-        // Keamanan cookie session
-        ini_set('session.cookie_httponly', '1');
+        // Keamanan cookie session: httponly, SameSite, dan Secure otomatis bila HTTPS
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (($_SERVER['SERVER_PORT'] ?? '') === '443');
         ini_set('session.use_only_cookies', '1');
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path'     => '/',
+            'secure'   => $https,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
         session_start();
+        enforceSessionExpiry();
     }
+}
+
+/**
+ * Akhiri sesi bila tidak aktif terlalu lama atau melewati batas mutlak (memakai logged_in_at)
+ */
+function enforceSessionExpiry(): void {
+    if (empty($_SESSION['user_id'])) {
+        return;
+    }
+    $now      = time();
+    $loggedIn = (int)($_SESSION['logged_in_at'] ?? 0);
+    $last     = (int)($_SESSION['last_activity'] ?? $loggedIn);
+
+    if ($loggedIn <= 0
+        || ($now - $last) > SESSION_IDLE_TIMEOUT
+        || ($now - $loggedIn) > SESSION_MAX_LIFETIME) {
+        $_SESSION = [];
+        flashSet('warning', 'Sesi Anda telah berakhir. Silakan masuk kembali.');
+        return;
+    }
+    $_SESSION['last_activity'] = $now;
 }
 
 /**
@@ -70,6 +100,7 @@ function attemptLogin(string $username, string $password): array {
         $_SESSION['role']         = $user['role'];
         $_SESSION['nama_lengkap'] = $user['nama_lengkap'];
         $_SESSION['logged_in_at'] = time();
+        $_SESSION['last_activity'] = time();
 
         return [
             'success' => true,
@@ -164,6 +195,19 @@ function requireRole($allowedRoles, ?string $fallbackUrl = null): void {
         flashSet('danger', 'Anda tidak memiliki hak akses ke halaman tersebut.');
         $fallback = $fallbackUrl ?? (BASE_URL . '/admin/index.php');
         redirect($fallback);
+    }
+}
+
+/**
+ * Proteksi endpoint (JSON/berkas): balas 403 tanpa redirect bila belum login atau peran tidak sesuai
+ *
+ * @param array|string $allowedRoles
+ */
+function requireRoleOrForbid($allowedRoles, string $message = 'Akses ditolak.'): void {
+    initSession();
+    if (!isLoggedIn() || !in_array(getCurrentRole(), (array) $allowedRoles, true)) {
+        http_response_code(403);
+        exit($message);
     }
 }
 

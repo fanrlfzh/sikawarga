@@ -156,7 +156,7 @@ adminHead('Laporan Keuangan', 'laporan');
         <div class="r">
           <a class="btn" data-dl="PDF" href="<?= $self ?>?unduh=pdf<?= $qs ?>">Unduh PDF</a>
           <a class="btn soft" data-dl="Excel" href="<?= $self ?>?unduh=excel<?= $qs ?>">Unduh Excel</a>
-          <?php if (isKetuaRT()): ?><button type="button" class="btn soft" onclick="window.print()">Cetak</button><?php endif; ?>
+          <button type="button" class="btn soft" onclick="window.print()">Cetak</button>
         </div>
       </div>
       <?php if ($ym !== ''): ?><div class="sumrow"><b>Saldo awal</b><span><?= admRp($awal) ?></span></div><?php endif; ?>

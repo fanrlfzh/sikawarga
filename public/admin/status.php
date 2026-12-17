@@ -44,15 +44,15 @@ adminHead('Status Pembayaran', 'status');
       <p class="note">Sudah bayar = Terverifikasi/Lunas. Menunggu Verifikasi dan Ditolak dihitung belum bayar.<br>
         Penagihan ke warga yang belum bayar dilakukan Bendahara di luar sistem.</p>
       <div class="scroll">
-        <table class="tbl">
+        <table class="tbl stack">
           <thead><tr><th>Nama warga</th><th>Alamat / No. rumah</th><th style="text-align:right">Status</th></tr></thead>
           <tbody>
           <?php if (!$daftar): ?><tr><td colspan="3">Belum ada data warga.</td></tr><?php endif; ?>
           <?php foreach ($daftar as $d): $k = (int)$d['skor']; ?>
             <tr>
-              <td><?= e($d['nama']) ?></td>
-              <td><?= e($d['alamat_rumah']) ?></td>
-              <td style="text-align:right">
+              <td data-label="Nama warga"><?= e($d['nama']) ?></td>
+              <td data-label="Alamat / No. rumah"><?= e($d['alamat_rumah']) ?></td>
+              <td data-label="Status" style="text-align:right">
                 <?php if ($k === 3): ?><span class="pill g">Lunas</span>
                 <?php elseif ($k === 2): ?><span class="pill y">Belum bayar &middot; menunggu verifikasi</span>
                 <?php else: ?><span class="pill r">Belum bayar</span><?php endif; ?>

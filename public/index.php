@@ -9,6 +9,9 @@ require_once __DIR__ . '/../app/db.php';
 require_once __DIR__ . '/../app/helpers.php';
 require_once __DIR__ . '/../app/auth.php';
 
+// Batas atas nominal per pembayaran (BUG-01). Kolom pemasukan.nominal bertipe DECIMAL(12,2).
+if (!defined('NOMINAL_MAKS_IURAN')) define('NOMINAL_MAKS_IURAN', 10000000);
+
 initSession();
 $pdo = getDbConnection();
 
@@ -22,6 +25,44 @@ if ($hal === 'berhasil') {
 
 function norm(string $s): string {
     return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $s)));
+}
+
+/** Nama berkas logo: DANA -> dana, "Bank Mandiri" -> mandiri, "BCA" -> bca */
+function slugRek(array $r): string {
+    if ($r['jenis'] === 'DANA') return 'dana';
+    $s = strtolower(preg_replace('/[^a-z0-9]/i', '', (string)$r['nama_bank']));
+    return preg_replace('/^bank/', '', $s) ?: $s;
+}
+
+/** Alamat logo jika berkas ada di assets/img/bank/, selain itu null (dipakai lencana inisial) */
+function logoRek(array $r): ?string {
+    $slug = slugRek($r);
+    if ($slug === '') return null;
+    // Cari di assets/image dan assets/img/bank. Dikenali: dana.png, bank_bca.png, bca.png,
+    // dan nama lain yang memuat nama bank (mis. mandiri-logo.png, mandiri.png.png).
+    $ext = ['png', 'svg', 'webp', 'jpg', 'jpeg'];
+    foreach (['assets/image', 'assets/img/bank'] as $dir) {
+        $path = __DIR__ . '/' . $dir;
+        if (!is_dir($path)) continue;
+        $berkas = [];
+        foreach (scandir($path) as $f) {
+            $low  = strtolower($f);
+            $base = pathinfo($low, PATHINFO_FILENAME);
+            if (is_file($path . '/' . $f) && in_array(pathinfo($low, PATHINFO_EXTENSION), $ext, true)) $berkas[$f] = $base;
+        }
+        foreach ($berkas as $f => $base) {          // 1) nama persis
+            if ($base === $slug || $base === 'bank_' . $slug) return $dir . '/' . rawurlencode($f);
+        }
+        foreach ($berkas as $f => $base) {          // 2) nama memuat kata kuncinya
+            if (strpos($base, $slug) !== false) return $dir . '/' . rawurlencode($f);
+        }
+    }
+    return null;
+}
+
+function warnaRek(array $r): string {
+    $w = ['mandiri' => '#003D79', 'bca' => '#0066AE', 'bri' => '#00529C', 'bni' => '#F26B21', 'dana' => '#118EEA', 'bsi' => '#00A39D', 'cimb' => '#B01E23', 'btn' => '#F7A400'];
+    return $w[slugRek($r)] ?? '#5468F5';
 }
 
 $tahunIni = (int) date('Y');
@@ -54,9 +95,10 @@ if ($hal === 'bayar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $rek = null;
         foreach ($rekeningList as $r) if ((int)$r['id'] === $old['rek']) $rek = $r;
 
-        if (!$w) $error ??= $old['warga'] > 0 ? 'Nama tidak ditemukan, hubungi Bendahara.' : 'Pilih nama warga.';
+        if (!$w) $error ??= 'Pilih nama warga.';
         if ($old['bulan'] < 1 || $old['bulan'] > 12) $error ??= 'Pilih bulan iuran.';
         if ($nominal < 1000) $error ??= 'Isi nominal iuran (minimal Rp 1.000).';
+        if ($nominal > NOMINAL_MAKS_IURAN) $error ??= 'Nominal terlalu besar. Maksimal Rp ' . number_format(NOMINAL_MAKS_IURAN, 0, ',', '.') . ' per pembayaran.';
         if (!$rek) $error ??= 'Pilih metode pembayaran.';
 
         $file = $_FILES['bukti_pembayaran'] ?? null;
@@ -82,8 +124,8 @@ if ($hal === 'bayar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $cek->execute([':b' => $old['bulan'], ':t' => $tahunIni, ':id' => $w['id'],
                            ]);
             if ($row = $cek->fetch()) {
-                $error = 'Iuran ' . getNamaBulan($old['bulan']) . ' ' . $tahunIni . ' sudah ' .
-                    ($row['status'] === 'Terverifikasi' ? 'lunas.' : 'dikirim dan sedang diperiksa Bendahara.');
+                // Pesan netral: tidak membuka status internal (Menunggu Verifikasi/Terverifikasi) kepada warga (BUG-02)
+                $error = 'Iuran ' . getNamaBulan($old['bulan']) . ' ' . $tahunIni . ' untuk warga ini sudah tercatat. Hubungi Bendahara bila ada kekeliruan.';
             }
         }
 
@@ -121,22 +163,14 @@ if ($hal === 'bayar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$namaLama = '';
-foreach ($daftarWarga as $x) if ((int)$x['id'] === $old['warga']) $namaLama = $x['nama'];
-
-$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
-$wargaJson = json_encode(array_map(fn($w) => [
-    'id'     => (int)$w['id'],
-    'nama'   => (string)$w['nama'],
-    'alamat' => (string)$w['alamat_rumah'],
-], $daftarWarga), $jsonFlags);
-
 $rekJson = json_encode(array_map(fn($r) => [
     'id'    => (int)$r['id'],
     'jenis' => $r['jenis'] === 'DANA' ? 'DANA' : 'BANK',
     'bank'  => (string)$r['nama_bank'],
     'no'    => (string)$r['no_rekening'],
     'an'    => (string)$r['atas_nama'],
+    'logo'  => logoRek($r),
+    'warna' => warnaRek($r),
 ], $rekeningList), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 ?>
 <!DOCTYPE html>
@@ -148,7 +182,25 @@ $rekJson = json_encode(array_map(fn($r) => [
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/warga.css?v=501">
+  <link rel="stylesheet" href="assets/css/warga.css?v=<?= @filemtime(__DIR__ . '/assets/css/warga.css') ?: 500 ?>">
+  <style>
+/* LOGO METODE PEMBAYARAN: logo tampil selebar aslinya (tidak dipotong menjadi kotak) */
+.lg{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:30px;min-width:46px;padding:3px 8px;border-radius:8px;background:#fff;border:1px solid var(--line);overflow:hidden;flex:none;line-height:1}
+.lg img{display:block;height:100%;width:auto;max-width:84px;object-fit:contain}
+.lg.ini{border:0;color:#fff;font-weight:800;font-size:10px;letter-spacing:.4px;padding:0 10px;white-space:nowrap}
+.seg button{display:flex;align-items:center;justify-content:center;gap:8px}
+.bl{display:inline-flex}.bl:empty{display:none}
+.bl .lg{height:26px;min-width:40px;padding:2px 6px}
+.acc{display:flex;gap:12px;align-items:center}
+.acc .lg{height:46px;min-width:72px;padding:4px 10px}.acc .lg img{max-width:110px}.acc .lg.ini{font-size:12px;padding:0 14px}
+.acc-t{min-width:0}
+.rek-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rek-chips[hidden]{display:none}
+.rek-chips .chip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font:600 12px 'Plus Jakarta Sans',sans-serif;color:var(--ink);cursor:pointer}
+.rek-chips .chip.on{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.rek-chips .lg{height:26px;min-width:40px;padding:2px 6px}
+.rek-chips .lg.ini{font-size:9px}
+  </style>
 </head>
 <body>
 
@@ -193,33 +245,32 @@ $rekJson = json_encode(array_map(fn($r) => [
     <div class="hp" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
     <input type="hidden" name="id_rekening" id="id_rekening" value="">
     <script type="application/json" id="rek-data"><?= $rekJson ?></script>
-    <script type="application/json" id="warga-data"><?= $wargaJson ?></script>
 
     <div class="card box c-metode">
       <h6>Metode pembayaran</h6>
       <div class="seg" id="seg">
-        <button type="button" data-j="DANA">DANA</button>
-        <button type="button" data-j="BANK">Bank</button>
+        <button type="button" data-j="DANA"><span class="bl"></span>DANA</button>
+        <button type="button" data-j="BANK"><span class="bl"></span>Bank</button>
       </div>
-      <select class="in" id="rekPilih" hidden aria-label="Pilih bank"></select>
+      <div class="rek-chips" id="rekChips" hidden></div>
       <div class="acc">
-        <small id="accLabel">Rekening tujuan Bendahara</small>
-        <strong id="accNo">-</strong>
-        <small id="accAn"></small>
+        <span id="accLogo"></span>
+        <div class="acc-t">
+          <small id="accLabel">Rekening tujuan Bendahara</small>
+          <strong id="accNo">-</strong>
+          <small id="accAn"></small>
+        </div>
       </div>
     </div>
 
     <div class="card box c-form">
-      <label for="cariWarga">Nama warga</label>
-      <div class="cari">
-        <input type="text" class="in" id="cariWarga" placeholder="Ketik nama Anda" autocomplete="off"
-               role="combobox" aria-expanded="false" aria-controls="hasilWarga" aria-autocomplete="list"
-               value="<?= e($namaLama) ?>">
-        <input type="hidden" name="id_warga" id="id_warga" value="<?= $namaLama !== '' ? (int)$old['warga'] : '' ?>">
-        <ul class="hasil" id="hasilWarga" role="listbox" hidden></ul>
-      </div>
-      <small class="w-info" id="wargaInfo" hidden></small>
-      <div class="err" id="wargaKosong" role="alert">Nama tidak ditemukan, hubungi Bendahara.</div>
+      <label for="warga">Nama warga</label>
+      <select class="in" id="warga" name="id_warga">
+        <option value="">Pilih nama warga</option>
+        <?php foreach ($daftarWarga as $w): ?>
+          <option value="<?= (int)$w['id'] ?>" <?= (int)$w['id'] === $old['warga'] ? 'selected' : '' ?>><?= e($w['nama']) ?> &middot; <?= e($w['alamat_rumah']) ?></option>
+        <?php endforeach; ?>
+      </select>
 
       <label for="bulan">Bulan iuran</label>
       <select class="in" id="bulan" name="bulan">
@@ -247,13 +298,13 @@ $rekJson = json_encode(array_map(fn($r) => [
 <div class="phone sukses">
   <div class="card ok" aria-live="polite">
     <i>&#10003;</i>
-    <h2>Pembayaran berhasil dikirim dan menunggu verifikasi</h2>
-    <p>Bendahara akan memeriksa bukti pembayaran Anda.</p>
+    <h2>Pembayaran berhasil dikirim</h2>
+    <p>Terima kasih. Bukti pembayaran Anda akan diperiksa oleh Bendahara.</p>
   </div>
   <a class="btn t ok-btn" href="index.php?hal=bayar">Kembali ke Form</a>
 </div>
 <?php endif; ?>
 
-<script src="assets/js/warga.js?v=501"></script>
+<script src="assets/js/warga.js?v=500"></script>
 </body>
 </html>
